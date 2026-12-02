@@ -21,6 +21,8 @@ jobs:
         run: python -m unittest discover -s tests -v
       - name: Summarize the example results
         run: python analyze.py results/mac_demo/grid
+      - name: End-to-end report export of the example results
+        run: python run.py export results/mac_demo/grid results/mac_demo/hardening --out ${{ runner.temp }}/final_report
       - name: Original rule-based baseline
         working-directory: baseline
         run: python orchestrator.py

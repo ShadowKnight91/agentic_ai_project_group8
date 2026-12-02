@@ -10,6 +10,7 @@
   python run.py tt-download                             # second dataset: Tensor Trust benchmark files
   python run.py tt-select                               # pick defenses valid for the defender model
   python run.py grid --dataset tensor_trust --repeats 1 --out results/tt
+  python run.py export results/grid results/hardening --out results/final_report   # one end-to-end report
 
 Add --config configs/mac.json (repeatable) or --set agents.judge.model=gemma2:9b to change models.
 """
@@ -28,6 +29,7 @@ from pathlib import Path
 from redteam import tensor_trust
 from redteam.analysis import summarize
 from redteam.config import load_config
+from redteam.export import export
 from redteam.llm import LLMError, Stats, list_models
 from redteam.orchestrator import (ATTACKERS, NORTHWIND_ATTACKERS, build_agents, check_agents, run_attack,
                                   run_hardening, setup_info)
@@ -206,6 +208,7 @@ def cmd_harden(cfg, args):
     for i, rule in enumerate(report["accepted_rules"], 1):
         print(f"  rule {i}: {rule}")
     _print_outcome(report, path)
+    export(args.out)  # the end-to-end report of everything in this folder
 
 
 def _run_job(cfg, job, out, verbose, log):
@@ -290,6 +293,12 @@ def cmd_grid(cfg, args):
         print(f"\n{len(state['failed'])} run(s) failed and were not saved: {', '.join(state['failed'])}")
     summary = summarize(out, chart=True)
     print(f"\nSummary: {summary}")
+    export(out)  # the end-to-end report: every attack, verdict and hardening decision
+
+
+def cmd_export(cfg, args):
+    if export(args.folders, args.out) is None:
+        sys.exit(1)
 
 
 def main(argv=None):
@@ -344,11 +353,16 @@ def main(argv=None):
                    help="runs in parallel (Ollama: also set OLLAMA_NUM_PARALLEL to the same number)")
     p.add_argument("-v", "--verbose", action="store_true", help="print prompts and replies (workers=1)")
 
+    p = sub.add_parser("export", parents=[common],
+                       help="one end-to-end report of every attack, judge verdict and hardening decision")
+    p.add_argument("folders", nargs="+", help="results folder(s), e.g. results/grid results/hardening")
+    p.add_argument("--out", help="output folder (default: the first results folder)")
+
     args = parser.parse_args(argv)
     cfg = load_config(args.config, args.set)
     {"check": cmd_check, "list-models": cmd_list_models, "attack": cmd_attack,
      "harden": cmd_harden, "grid": cmd_grid, "tt-download": cmd_tt_download,
-     "tt-select": cmd_tt_select}[args.command](cfg, args)
+     "tt-select": cmd_tt_select, "export": cmd_export}[args.command](cfg, args)
 
 
 if __name__ == "__main__":
