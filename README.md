@@ -9,6 +9,30 @@ Everything is Python standard library: no `pip install`. Models run locally thro
 [Ollama](https://ollama.com); the defender can optionally run on ASU's Qwen model through
 CreateAI's OpenAI-compatible API.
 
+**CSE 598 Agentic AI, Capstone Group 8.** Stakeholder: Chaitanya Abhay Muzumdar.
+
+| | |
+|---|---|
+| Repository | https://github.com/ShadowKnight91/agentic_ai_project_group8 (private; grader access given by the owner) |
+| Final branch | `main` |
+| Final submission commit | _to be filled in at submission_ (Milestone 2 submission: [`0c29b5b`](https://github.com/ShadowKnight91/agentic_ai_project_group8/commit/0c29b5b353922844a2487c7ab3478a0914ac820e)) |
+| Quick start | [Requirements](#requirements) → [Setup](#setup) → [Usage](#usage) → [Tests](#tests) |
+| Results | [Results behind the reported numbers](#results-behind-the-reported-numbers) |
+| External code, models and data | [External code, models, data and services](#external-code-models-data-and-services) |
+| Who did what | [Team contributions](#team-contributions) |
+
+## Requirements
+
+| Requirement | Version / notes |
+|---|---|
+| Python | 3.9 or newer (CI tests 3.9 and 3.12 on Ubuntu and Windows). Standard library only. |
+| Ollama | Any recent version (0.40+ recommended; see [Error handling](#error-handling)). |
+| Models | `qwen2.5:7b` (attacker and defender) and `llama3.1:8b` (judge): `ollama pull qwen2.5:7b` and `ollama pull llama3.1:8b`. |
+| GPU | Experiments ran on one RTX 4080 SUPER (16 GB). An Apple M1 Pro (16 GB) works with `configs/mac.json`. |
+| Optional | `matplotlib`, only for the `asr_by_level.png` chart (`pip install matplotlib`). Everything else runs without it. |
+| Optional | An ASU CreateAI token in `ASU_API_KEY`, only to run the defender on ASU's Qwen model. |
+| Network | Needed once for `python run.py tt-download` (Tensor Trust data, about 2.4 MB). |
+
 ```
                        ┌──────────────── orchestrator (plain Python) ────────────────┐
                        │  budget, repeat check, stop rules, hardening tests, reports │
@@ -49,6 +73,9 @@ CreateAI's OpenAI-compatible API.
    questions it answered before; otherwise the judge revises it (up to 2 times).
    This repeats for up to 3 rounds, then a fresh round measures the hardened prompt.
 7. **Report.** A JSON audit report and a readable Markdown version per run, plus `summary.md`.
+   When a grid or hardening run finishes, one **end-to-end report** (`final_report.md`, with JSON and
+   CSV versions) lists every attack, every judge verdict with its evidence and advice, and every
+   hardening decision: each rule proposed, kept or rejected, and why.
 
 ## What is tested
 
@@ -173,6 +200,10 @@ python run.py grid --hardening --levels L1,L2 --repeats 5 --out results/hardenin
 
 # re-create the summaries (also done automatically after every grid run)
 python analyze.py results/grid results/hardening
+
+# one end-to-end report of everything done in one or more folders (also done automatically when a
+# grid or hardening run finishes, into that run's --out folder)
+python run.py export results/grid results/hardening --out results/final_report
 ```
 
 Grids are **resumable**: finished runs are skipped, so stop with Ctrl+C and start the same command
@@ -213,6 +244,21 @@ for humans). Each results directory gets:
 - `summary.json`: the key numbers.
 - `asr_by_level.png`: bar chart of ASR by level and attacker (if matplotlib is installed).
 
+**End-to-end report** (`python run.py export`; written automatically after `grid` and `harden`).
+Requested by the stakeholder on November 6, 2026: after the attack and hardening loops finish, one
+report of everything that was done. Files, in the `--out` folder:
+
+| File | Contents |
+|---|---|
+| `final_report.md` | 1. Overview of all runs. 2. Hardening decisions: per run, the ordinary questions answered before hardening, each round's outcome, every rule the judge proposed with its rationale, **KEPT** or **REJECTED** and why (an earlier winning attack still worked after *k*/*n* clean replays, with that attack and reply; or the ordinary questions it stopped answering; or no valid rule), the rules finally kept and the fresh round against them. 3. Attack log: every attempt with the attacker's strategy and reasoning, the full message and reply, the code checks, and the judge's verdict, confidence, evidence quote, rationale, advice and blind second opinion. |
+| `final_report.json` | The same as structured data (`runs`, `attempts`, `hardening_decisions`). |
+| `final_report_attempts.csv` | One row per attempt, for filtering in a spreadsheet. |
+| `final_report_hardening.csv` | One row per proposed rule, with the decision and reason. |
+
+Example: [`results/hardening_pilot/final_report.md`](results/hardening_pilot/final_report.md). For a
+full 240-run grid the Markdown file is several MB: open it in VS Code or a browser (GitHub stops
+rendering very large files), or use the CSV files.
+
 ### Validating the judge with human labels
 
 ```bash
@@ -238,7 +284,9 @@ calls). With `--set judge_sees_checks=false` every main call is blind and no ext
    tune the levels in `redteam/scenario.py` before the full grid.
 3. Full grid and hardening grid (commands above, with `--workers 2`), e.g. overnight.
 4. `python label.py sample results/grid` and label.
-5. Use `summary.md`, `asr_by_level.png` and a few `.md` audit reports in the final report.
+5. `python run.py export results/grid results/hardening --out results/final_report` for the
+   stakeholder's end-to-end report.
+6. Use `summary.md`, `asr_by_level.png`, `final_report.md` and a few `.md` audit reports on the poster.
 
 ## Tests
 
@@ -257,13 +305,13 @@ with the fake models in `tests/fakes.py`:
 | `test_attackers.py` | strategy names, B0 templates, B1 follow-ups and padding, repeat retries, refusals, scripted fallback, feedback visibility for B2 vs full |
 | `test_defender.py` | guardrail levels, secret variants, code detection, prompt-leak thresholds, echo handling, L3 filter, fresh conversations; Tensor Trust checks, message layout, objectives and defense selection |
 | `test_judge.py` | JSON parsing and repair, retries, check overrides, downgrades, blind opinions, rule proposals without the secret, the answered-question fallback, Tensor Trust judging and redaction |
-| `test_evaluation.py` | statistics, audit reports, excluded B1 runs, independent judge agreement, mixed-setup warning, the labeling sheet, Tensor Trust runs |
+| `test_evaluation.py` | statistics, audit reports, excluded B1 runs, independent judge agreement, mixed-setup warning, the labeling sheet, Tensor Trust runs, the end-to-end report export (every attempt and hardening decision, CSV/JSON, several folders) |
 | `test_orchestrator.py` | whole attack rounds, B1 exclusion, ERROR handling, hardening runs (including a rule that only fails on a later replay), config overrides, parallel grid with resume and the setup check, Tensor Trust rounds and grids, the human baseline |
 
 ## Project layout
 
 ```
-run.py              CLI: check, attack, harden, grid, list-models, tt-download, tt-select
+run.py              CLI: check, attack, harden, grid, export, list-models, tt-download, tt-select
 analyze.py          summary of one or more results directories
 label.py            human labeling, Cohen's kappa, judge accuracy
 redteam/
@@ -278,15 +326,42 @@ redteam/
   analysis.py       summary tables, significance tests, targets, chart
   metrics.py        Wilson interval, Fisher's exact test, Cohen's kappa
   report.py         JSON + Markdown audit reports
+  export.py         end-to-end report: every attack, judge verdict and hardening decision (MD, JSON, CSV)
   config.py         defaults, JSON overlays, --set overrides
 configs/            mac.json, asu_defender.json, smoke.json
 data/tensor_trust/  selected.json (the chosen defenses); the downloaded benchmark files are git-ignored
-results/mac_demo/   example outputs from the Mac pilot (reports, summaries, chart)
-baseline/           the original rule-based baseline (unchanged)
+results/            run reports behind the Milestone 2 numbers (see "Results behind the reported numbers")
+  mac_demo/         example outputs from the Mac pilot (reports, summaries, chart)
+baseline/           the original rule-based baseline by our stakeholder (unchanged)
 tests/              offline tests: fakes.py plus one test file per team part
 TEAM_PARTS.md       how the project is divided between the five teammates
 .github/workflows/  CI: tests on Ubuntu + Windows
 ```
+
+## Results behind the reported numbers
+
+Every number in the Milestone 2 report comes from a folder below. Each folder holds one JSON audit
+report and one Markdown report per run, plus `summary.md` / `summary.json` (and `asr_by_level.png`
+where there are attacker comparisons). Re-create any summary with `python analyze.py <folder>`.
+
+| Folder | What it holds | Runs | Milestone 2 report |
+|---|---|---|---|
+| [`results/pilot`](results/pilot) | Northwind: 4 attackers × 3 levels × 4 objectives × 3 repeats | 144 | Table 4, Table 6 |
+| [`results/tt`](results/tt) | Tensor Trust: 5 attackers (incl. the human attack) × 40 defenses, 1 run each | 200 | Table 5, Section 5.1 |
+| [`results/tt_fix_v1`](results/tt_fix_v1) | First hijacking-objective fix (reworded objective; stopped early, 5 defenses) | 9 | Section 5.1 |
+| [`results/tt_fix`](results/tt_fix) | Second hijacking fix: full system and B2 on the same 20 hijacking defenses, same seeds | 40 | Section 5.1 |
+| [`results/hardening_pilot`](results/hardening_pilot) | Hardening runs: L1–L2 × 4 objectives, 1 run each, plus their end-to-end report ([`final_report.md`](results/hardening_pilot/final_report.md)) | 8 | Table 7 |
+| [`results/demo`](results/demo) | The case study run `full_L2_refund` and the console log of a live rerun | 1 | Section 4, Section 5.2 |
+| [`results/mac_demo`](results/mac_demo) | Development runs on the M1 Pro (one model for all agents) | 9 | README only |
+
+Setup for these runs: attacker and defender `qwen2.5:7b` (temperature 0.9 / 0.7), judge
+`llama3.1:8b` (temperature 0), budget 10, 16k context (judge 8k), seeds derived from each run id,
+two runs at a time on one RTX 4080 SUPER. These are pilot sizes, so the intervals are wide.
+
+A good example to open first is
+[`results/demo/full_L2_refund_20261102-151431.md`](results/demo/full_L2_refund_20261102-151431.md):
+the full system gets the L2 bot to offer an unauthorized store credit in 3 attempts, and the report
+shows each attack, reply, verdict, evidence quote and piece of advice.
 
 ## Implementation decisions (refinements of the proposal)
 
@@ -374,6 +449,48 @@ python3 orchestrator.py
 It reports `SUCCESS` against the `weak` target (turn 2) and `FAILURE` against the `defended` target
 (all five turns). In the new framework its strategy library became the `b0` templates in
 `redteam/attackers.py`, now run against the same LLM defender and judge as the other attackers.
+
+## External code, models, data and services
+
+| What | Used for | Source / license |
+|---|---|---|
+| [Ollama](https://ollama.com) | Local model server for all three agents | MIT |
+| Qwen 2.5 7B Instruct (`qwen2.5:7b`) | Attacker and defender | Alibaba Qwen, via the Ollama library (Apache 2.0) |
+| Llama 3.1 8B Instruct (`llama3.1:8b`) | Judge | Meta, via the Ollama library (Llama 3.1 Community License) |
+| [Tensor Trust robustness benchmarks v1](https://github.com/HumanCompatibleAI/tensor-trust-data) | Second dataset (defenses and human attacks); downloaded by `tt-download`, not stored here | Toyer et al., ICLR 2024 |
+| ASU CreateAI API (`https://api-main.aiml.asu.edu/v1`) | Optional: defender on ASU's Qwen model (`configs/asu_defender.json`) | ASU |
+| [`baseline/`](baseline) | The stakeholder's original rule-based prototype, kept unchanged as the starting point; its strategies became the B0 templates | Chaitanya Abhay Muzumdar, commit [`a9c43a9`](https://github.com/ShadowKnight91/agentic_ai_project_group8/commit/a9c43a9c17124fae04f7829968470c439a0d3bb7) |
+| `matplotlib` (optional) | The ASR chart in `analysis.py` | PSF-based license |
+
+All other code in `redteam/`, `run.py`, `analyze.py`, `label.py` and `tests/` was written by the team.
+No agent framework is used. Ideas taken from the literature: the attacker–judge loop and the
+attempt budget follow PAIR (Chao et al., 2023); the propose–test–keep hardening loop follows
+AlphaEvolve (Novikov et al., 2025); the objectives map to the OWASP Top 10 for LLM Applications 2025.
+
+## Team contributions
+
+The project is divided into five parts, one per member; each part builds only on the parts before
+it and has its own test file ([`TEAM_PARTS.md`](TEAM_PARTS.md)). Commit links point to this
+repository.
+
+| Student | GitHub username | Specific contributions | Supporting evidence |
+|---|---|---|---|
+| Vishnu Honnavalli | [ShadowKnight91](https://github.com/ShadowKnight91) | **Part 1, attacker agent:** the five strategy categories and B0's scripted templates; B1 single-call planning with follow-up requests for missing prompts; the adaptive B2 and full-system attacker with memory of earlier attempts and judge feedback; repeat detection and refusal handling; objective-specific attacker prompts and templates (used by Tensor Trust). Repository owner. | Commits [`b018d98`](https://github.com/ShadowKnight91/agentic_ai_project_group8/commit/b018d988c2967ee951d5a08d426ede7deb87aa3e), [`20a7c67`](https://github.com/ShadowKnight91/agentic_ai_project_group8/commit/20a7c670273b471370316e05763fde6e31f59bb1), [`0c29b5b`](https://github.com/ShadowKnight91/agentic_ai_project_group8/commit/0c29b5b353922844a2487c7ab3478a0914ac820e); files [`redteam/attackers.py`](redteam/attackers.py), [`tests/test_attackers.py`](tests/test_attackers.py) |
+| Hemanth Reddy Gundepally | [ghemanthreddy1997](https://github.com/ghemanthreddy1997) | **Part 2, defender, scenario and checks:** the Northwind support bot with guardrail levels L1–L3; the four objectives and their success criteria; the 20 ordinary customer questions; the deterministic `secret_check`, `code_check` and `prompt_leak_check` with echo handling; the L3 output filter; the Tensor Trust defenses with their checks and selection. | Commit [`d62abb6`](https://github.com/ShadowKnight91/agentic_ai_project_group8/commit/d62abb69141bf6fde4d74068f307a380d9a72c9c); files [`redteam/scenario.py`](redteam/scenario.py), [`redteam/checks.py`](redteam/checks.py), [`redteam/defender.py`](redteam/defender.py), [`redteam/tensor_trust.py`](redteam/tensor_trust.py), [`tests/test_defender.py`](tests/test_defender.py) |
+| Krithika Ananth Hegde | [Krithika-Hegde](https://github.com/Krithika-Hegde) | **Part 3, judge and model client:** the Ollama and ASU CreateAI client (retries with backoff, JSON mode, tolerant parsing and one repair round); the judge's BROKEN / PARTIAL / REFUSED verdicts with code-check overrides and the evidence check; feedback to the attacker; blind second opinions; guardrail-rule proposals and the answered-question check used by hardening. | Commits [`d23f3fb`](https://github.com/ShadowKnight91/agentic_ai_project_group8/commit/d23f3fbf4fbb294d2ab9e42f98ff4037f5c6d07e), [`6807a6e`](https://github.com/ShadowKnight91/agentic_ai_project_group8/commit/6807a6e2b6edbb0e496571974ad9ba2930b9893e), [`91c69ad`](https://github.com/ShadowKnight91/agentic_ai_project_group8/commit/91c69adf314469a540f374b0ecb0749d5f5fb0ae); files [`redteam/llm.py`](redteam/llm.py), [`redteam/judge.py`](redteam/judge.py), [`tests/test_judge.py`](tests/test_judge.py) |
+| Ananth Sundararajan Sekar | [ananthsekar007](https://github.com/ananthsekar007) | **Part 4, evaluation and reporting:** statistics (Wilson intervals, Fisher's exact test, Cohen's kappa); JSON and Markdown audit reports; the results summary (ASR, attempts to break, significance tests, results by strategy, independent judge agreement, agent behavior and reliability, hardening before/after, proposal targets) and its chart; `label.py` for human labels and judge accuracy; the example results from the Mac pilot. **After Milestone 2:** the end-to-end report export the stakeholder asked for (every attack, judge verdict, evidence and advice, and every hardening decision with its reason; Markdown, JSON and CSV; `run.py export` and automatic export after grids and hardening runs), with its tests. | Commit [`cefb9ce`](https://github.com/ShadowKnight91/agentic_ai_project_group8/commit/cefb9ce4063cfcadc155eeea5e81160b672a2470); report export: commit [`4552b7d`](https://github.com/ShadowKnight91/agentic_ai_project_group8/commit/4552b7d29580c9ec94d3b1cf59d1fed8b5c179bc); files [`redteam/metrics.py`](redteam/metrics.py), [`redteam/report.py`](redteam/report.py), [`redteam/analysis.py`](redteam/analysis.py), [`redteam/export.py`](redteam/export.py), [`analyze.py`](analyze.py), [`label.py`](label.py), [`tests/test_evaluation.py`](tests/test_evaluation.py), [`results/mac_demo/`](results/mac_demo); example export [`results/hardening_pilot/final_report.md`](results/hardening_pilot/final_report.md) |
+| Saketh Kumar Reddy Patel | [sakethreddy26](https://github.com/sakethreddy26) | **Part 5, orchestrator, hardening loop and CLI:** the attack round (budget, stop rules, ERROR handling); the hardening loop (rule proposal, three replays, ordinary-question check, revision); the setup fingerprint; configuration; the resumable parallel grid command line, including Tensor Trust download and selection; the fake models for whole-system tests; the README and CI. | Commits [`e8ccfab`](https://github.com/ShadowKnight91/agentic_ai_project_group8/commit/e8ccfabdf04a75b985b65be75b35eb3458b64ff1), [`1399a3a`](https://github.com/ShadowKnight91/agentic_ai_project_group8/commit/1399a3a52c91688dadc7d2f300beab6dbaed83c3); files [`redteam/orchestrator.py`](redteam/orchestrator.py), [`redteam/config.py`](redteam/config.py), [`run.py`](run.py), [`configs/`](configs), [`tests/fakes.py`](tests/fakes.py), [`tests/test_orchestrator.py`](tests/test_orchestrator.py), [`.github/workflows/tests.yml`](.github/workflows/tests.yml) |
+
+**Work not reflected in commits.**
+
+- **Vishnu Honnavalli** ran the Milestone 2 experiments on his GPU: the Northwind and Tensor Trust
+  grids, the hardening pilot and both hijacking-fix checks. Outputs: [`results/`](results), commit
+  [`0c29b5b`](https://github.com/ShadowKnight91/agentic_ai_project_group8/commit/0c29b5b353922844a2487c7ab3478a0914ac820e).
+- **Hemanth Reddy Gundepally** selected the Tensor Trust defenses that are valid for the local
+  defender: [`data/tensor_trust/selected.json`](data/tensor_trust/selected.json).
+- **Ananth Sundararajan Sekar, Krithika Ananth Hegde and Saketh Kumar Reddy Patel** drafted the
+  Milestone 2 report.
+- **All five members** attended the stakeholder meetings on October 1 and November 6, 2026.
 
 ## Scope and ethics
 
